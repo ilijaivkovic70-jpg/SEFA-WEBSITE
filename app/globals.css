@@ -1166,6 +1166,207 @@
   }
 }
 
+/* ============================================================
+   SLAGALICA — opis sektora kao razbacani delovi slagalice
+   (components/puzzle-text.tsx)
+
+   Svaka reč je deo slagalice: desno ispupčenje (::after) ulazi u levo
+   udubljenje sledećeg dela (maska na .pz__face). Složeno stanje je
+   `transform: none`, razbacano je pomeraj `--dx/--dy/--rot` koji
+   izračuna JS. Delovi su neprozirni da se preklopljeni ne mešaju.
+
+   Ručke: --pz-tab (veličina ispupčenja), --in/--out (kašnjenje po delu,
+   upisuje JS), boje razbacanih i složenih delova ispod.
+   ============================================================ */
+
+.pz {
+  --pz-tab: 0.3em;
+  --pz-ease-in: cubic-bezier(0.2, 0.85, 0.25, 1.08);
+  position: relative;
+}
+
+.pz__board {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.24em;
+  line-height: 1.42;
+}
+
+/* obris table na kojoj će slagalica stajati — vidi se dok je razbacana */
+.pz__board::before {
+  content: "";
+  position: absolute;
+  inset: -0.7em -0.8em;
+  border: 1px dashed rgb(var(--ink) / 0.2);
+  border-radius: 0.9em;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+.pz[data-state="solved"] .pz__board::before {
+  opacity: 0;
+  transition-delay: 0.4s;
+}
+
+.pz__piece {
+  --pz-bg: color-mix(in srgb, var(--foreground) 12%, var(--background));
+  position: relative;
+  display: block;
+  transform: none;
+  transition:
+    transform 0.95s var(--pz-ease-in) var(--in, 0s),
+    opacity 0.4s ease var(--in, 0s);
+}
+.pz__piece:nth-child(even) {
+  --pz-bg: color-mix(in srgb, var(--foreground) 7.5%, var(--background));
+}
+
+/* lice dela: levo udubljenje je rupa u maski */
+.pz__face {
+  display: block;
+  padding: 0.14em 0.36em 0.16em;
+  border-radius: 0.32em;
+  color: rgb(var(--ink) / 0.86);
+  background-color: var(--pz-bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  -webkit-mask: radial-gradient(
+    circle at 0 50%,
+    transparent var(--pz-tab),
+    #000 calc(var(--pz-tab) + 0.5px)
+  );
+  mask: radial-gradient(
+    circle at 0 50%,
+    transparent var(--pz-tab),
+    #000 calc(var(--pz-tab) + 0.5px)
+  );
+  transition: background-color 0.6s ease calc(var(--in, 0s) + 0.7s),
+    color 0.6s ease calc(var(--in, 0s) + 0.7s);
+}
+
+/* desno ispupčenje — ista boja kao lice, upada u udubljenje suseda */
+.pz__piece::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(var(--pz-tab) * -0.93);
+  width: calc(var(--pz-tab) * 1.86);
+  height: calc(var(--pz-tab) * 1.86);
+  margin-top: calc(var(--pz-tab) * -0.93);
+  border-radius: 50%;
+  background-color: var(--pz-bg);
+  transition: background-color 0.6s ease calc(var(--in, 0s) + 0.7s);
+}
+.pz__piece:last-child::after {
+  display: none;
+}
+
+/* ---------- razbacano ---------- */
+.pz[data-state="scattered"] .pz__piece {
+  --pz-bg: color-mix(in srgb, var(--primary) 17%, var(--background));
+  transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) rotate(var(--rot, 0deg));
+  cursor: pointer;
+  transition:
+    transform 0.75s cubic-bezier(0.3, 0.7, 0.2, 1) var(--out, 0s),
+    opacity 0.4s ease var(--out, 0s);
+}
+.pz[data-state="scattered"] .pz__piece:nth-child(3n) {
+  --pz-bg: color-mix(in srgb, var(--primary) 24%, var(--background));
+}
+.pz[data-state="scattered"] .pz__face {
+  color: var(--foreground);
+  transition-delay: 0s;
+}
+.pz[data-state="scattered"] .pz__piece::after {
+  transition-delay: 0s;
+}
+@media (hover: hover) {
+  .pz[data-state="scattered"] .pz__piece:hover {
+    --pz-bg: color-mix(in srgb, var(--primary) 34%, var(--background));
+  }
+}
+/* senka daje dubinu razbacanim delovima — samo na većim ekranima */
+@media (min-width: 1024px) {
+  .pz[data-state="scattered"] .pz__piece {
+    filter: drop-shadow(0 6px 9px rgb(0 0 0 / 0.38));
+  }
+}
+
+/* prvo postavljanje: bez prelaza, delovi su odmah razbacani */
+.pz[data-still] .pz__piece,
+.pz[data-still] .pz__face,
+.pz[data-still] .pz__piece::after,
+.pz[data-still] .pz__board::before {
+  transition: none;
+}
+
+/* ---------- dugmad ---------- */
+/* omotač glavnog dugmeta — izgled daje zajedničko .btn-primary */
+.pz__solve {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s var(--sc-e, ease);
+}
+.pz[data-state="solved"] .pz__solve {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.92);
+}
+
+.pz__scatter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 1.1rem;
+  padding: 0.35em 0;
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(var(--ink) / 0.55);
+  cursor: pointer;
+  transition: opacity 0.4s ease, color 0.2s ease;
+}
+.pz[data-state="solved"] .pz__scatter {
+  transition-delay: 1.3s, 0s;
+}
+.pz[data-state="scattered"] .pz__scatter {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .pz__scatter:hover {
+    color: var(--primary);
+  }
+}
+.pz__scatter:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+/* naslov sektora ostaje iznad razbacanih delova */
+.sc[data-mode="scroll"] .sc__name {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 640px) {
+  .sc[data-mode="scroll"] .pz {
+    font-size: 0.84rem;
+  }
+  .pz__board {
+    row-gap: 0.26em;
+    line-height: 1.36;
+  }
+  .pz__face {
+    padding-inline: 0.32em;
+  }
+}
+
 /* dno „SEFA u brojevima” se smiruje u čistu pozadinu, da spoj sa
    travom ispod nema vidljiv prelaz u tonu */
 .living-bg::after {

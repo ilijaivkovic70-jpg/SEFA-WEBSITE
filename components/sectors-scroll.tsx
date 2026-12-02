@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PuzzleText } from "@/components/puzzle-text";
 
 /**
  * Sekcija „Sektori” — naslovni „layer” se prikaže jednom, a zatim četiri
@@ -313,6 +314,7 @@ export function SectorsScroll() {
                 className="sc__stop"
                 data-stop={i}
                 data-kind="sector"
+                data-puzzle-scene
                 style={{ "--stop": i } as React.CSSProperties}
               >
                 <div className="sc__sector">
@@ -323,8 +325,19 @@ export function SectorsScroll() {
                     <p className="sc__index" aria-hidden="true">
                       {stop.sector.num}
                     </p>
-                    <h3 className="sc__name">{stop.sector.title}</h3>
-                    <p className="sc__desc">{stop.sector.description}</p>
+                    <h3 className="sc__name" data-puzzle-keep>
+                      {stop.sector.title}
+                    </h3>
+                    {/* u pokretnom režimu opis je slagalica razbacana po
+                        ekranu sektora; bez animacije ostaje običan pasus */}
+                    {mode === "scroll" ? (
+                      <PuzzleText
+                        className="sc__desc"
+                        text={stop.sector.description}
+                      />
+                    ) : (
+                      <p className="sc__desc">{stop.sector.description}</p>
+                    )}
                   </div>
                 </div>
               </div>
