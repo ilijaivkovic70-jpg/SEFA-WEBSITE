@@ -8,18 +8,37 @@ import { AlumniFrame } from "@/components/alumni-frame";
 import { AlumniBrand } from "@/components/alumni-brand";
 
 /**
- * „Lanac” na računaru (po uzoru na savor.it/mission): sekcija se zalepi za
- * ekran, a skrol nadole pomera traku ulevo. Fotografije se talasasto penju
- * i spuštaju, a svaka je uska traka kad ulazi sa desne strane, otvori se do
- * pune visine na sredini ekrana i ponovo suzi dok izlazi levo.
- * Radi i na telefonu (veće slike za uzan ekran); samo uz „smanjeno
- * kretanje” ostaje obična traka koja se prevlači.
+ * „Trenuci koji ostaju” — galerija uspomena kao let kroz oblak fotografija
+ * (po uzoru na fundraising.web3privacy.info).
+ *
+ * Sekcija se zalepi za ekran, a fotografije stoje u 3D prostoru, jedna iza
+ * druge, raspoređene u spiralu oko naslova. Skrol nadole vozi „kameru”
+ * napred: daleke slike su sitne i sive, a dok prilaze rastu, dobijaju boju i
+ * na kraju proleću pored gledaoca.
+ *
+ * Uz „smanjeno kretanje” (ili bez JavaScripta) ostaje obična mreža slika.
+ * Klik otvara uvećan prikaz: strelice levo/desno, `Escape` zatvara, fokus
+ * ostaje zarobljen unutar prikaza i vraća se na fotografiju sa koje se pošlo.
+ *
+ * Prethodna verzija (traka koja klizi ulevo) je sačuvana u
+ * `components/alumni-memories-lanac.tsx`.
+ *
+ * Fotografije se dodaju u `data/alumni.ts` (niz `MEMORIES`).
  */
-const CHAIN_QUERY = "(prefers-reduced-motion: no-preference)";
-/** koliko px skrola nadole po px pomeranja trake ulevo (veće = sporije) */
-const CHAIN_PACE = 0.85;
-/** najveće pomeranje gore/dole, u delovima visine ekrana */
-const CHAIN_WAVE = 0.13;
+
+const FLY_QUERY = "(prefers-reduced-motion: no-preference)";
+// rastojanje kamere od ekrana je `perspective: 1000px` u CSS-u (.al-tunel__space);
+// NEAR mora ostati manji od toga, inače slika prođe „iza” kamere
+/** razmak između dve fotografije po dubini, u px */
+const GAP = 250;
+/** koliko je prva fotografija udaljena na početku */
+const START = 260;
+/** najdalja dubina na kojoj se fotografija još vidi */
+const FAR = 2700;
+/** dubina na kojoj fotografija nestaje pored gledaoca */
+const NEAR = 820;
+/** koliko px skrola nadole po px puta kamere (veće = sporije) */
+const PACE = 0.6;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smoothstep = (e0: number, e1: number, v: number) => {
@@ -27,53 +46,31 @@ const smoothstep = (e0: number, e1: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/**
- * „Trenuci koji ostaju” — galerija uspomena kao kontakt-list, ne kao mreža:
- * okviri su različitih oblika i blago pomereni po vertikali, sa dopisanom
- * beleškom ispod, kao u albumu.
- *
- * Traka se pomera vodoravno — trackpadom i strelicama sama od sebe
- * (`overflow-x`), mišem i prevlačenjem. Vertikalni skrol stranice se nigde
- * ne presreće; točkić miša radi kao i inače. Sledeća fotografija se uvek
- * malo nazire, da bude jasno da traka ima nastavak.
- *
- * Klik otvara uvećan prikaz: strelice levo/desno, `Escape` zatvara, fokus
- * ostaje zarobljen unutar prikaza i vraća se na fotografiju sa koje se pošlo.
- *
- * Fotografije se dodaju u `data/alumni.ts` (niz `MEMORIES`).
- */
+/** mesto svake fotografije u ravni: spirala oko sredine, uvek isto */
+const SPOTS = MEMORIES.map((_, i) => {
+  const angle = i * 2.39996 + 0.6; // zlatni ugao, da se ne poklapaju
+  const r = 0.5 + 0.42 * ((i * 0.6180339) % 1);
+  return {
+    x: Math.cos(angle) * r,
+    y: Math.sin(angle) * r,
+    tilt: (((i * 7 + 3) % 9) - 4) * 0.9,
+  };
+});
+
+/** ukupan put kamere od prve do poslednje fotografije */
+const TRAVEL = START + (MEMORIES.length - 1) * GAP + NEAR + 40;
 
 /**
- * Medij u traci: fotografija, ili snimak koji se sam pušta (bez zvuka, u petlji)
- * dok je na ekranu, a stoji kao sličica kad je van ekrana ili uz „smanjeno
- * kretanje”.
+ * Medij na kartici: fotografija, ili snimak (bez zvuka, u petlji) koji pušta
+ * i zaustavlja petlja leta, kad je kartica blizu.
  */
-function StripMedia({ memory }: { memory: Memory }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = true;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) video.play().catch(() => {});
-        else video.pause();
-      },
-      { threshold: 0.3 }
-    );
-    io.observe(video);
-    return () => io.disconnect();
-  }, []);
-
+function CardMedia({ memory }: { memory: Memory }) {
   if (!memory.video) {
     return (
       <AlumniFrame
         src={memory.src}
         alt={memory.alt}
-        sizes="(min-width: 1024px) 40vw, 80vw"
+        sizes="(min-width: 1024px) 30vw, 70vw"
       />
     );
   }
@@ -81,7 +78,6 @@ function StripMedia({ memory }: { memory: Memory }) {
   return (
     <div className="al-frame">
       <video
-        ref={videoRef}
         className="al-frame__video"
         src={memory.video}
         poster={memory.src ?? undefined}
@@ -98,131 +94,118 @@ function StripMedia({ memory }: { memory: Memory }) {
   );
 }
 
-/** Preko koliko piksela prevlačenja se klik više ne računa kao klik. */
-const DRAG_SLOP = 6;
-
 export function AlumniMemories() {
-  const railRef = useRef<HTMLUListElement>(null);
+  const tunnelRef = useRef<HTMLDivElement>(null);
+  const cloudRef = useRef<HTMLUListElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const draggedRef = useRef(false);
-  const chainRef = useRef<HTMLDivElement>(null);
+  /** skok skrola do kartice koja dobije fokus tastaturom (postavlja efekat) */
+  const focusJumpRef = useRef<(i: number) => void>(() => {});
 
   const [open, setOpen] = useState<number | null>(null);
 
-  /* ---------- prevlačenje mišem ---------- */
+  const photos = MEMORIES.filter((m) => !m.video).length;
+  const videos = MEMORIES.length - photos;
+
+  /* ---------- let kroz oblak fotografija ---------- */
   useEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
+    const tunnel = tunnelRef.current;
+    const cloud = cloudRef.current;
+    const center = centerRef.current;
+    if (!tunnel || !cloud || !center) return;
 
-    let down = false;
-    let startX = 0;
-    let startLeft = 0;
-
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
-      down = true;
-      draggedRef.current = false;
-      startX = e.clientX;
-      startLeft = rail.scrollLeft;
-    };
-
-    const onMove = (e: PointerEvent) => {
-      if (!down) return;
-      const dx = e.clientX - startX;
-      if (Math.abs(dx) > DRAG_SLOP) {
-        draggedRef.current = true;
-        rail.dataset.dragging = "true";
-      }
-      if (draggedRef.current) rail.scrollLeft = startLeft - dx;
-    };
-
-    const onUp = () => {
-      down = false;
-      delete rail.dataset.dragging;
-    };
-
-    rail.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    return () => {
-      rail.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-  }, []);
-
-  /* ---------- lanac: lepljiva traka koja klizi ulevo dok se skroluje ---------- */
-  useEffect(() => {
-    const chain = chainRef.current;
-    const rail = railRef.current;
-    if (!chain || !rail) return;
-
-    const mq = window.matchMedia(CHAIN_QUERY);
-    const items = Array.from(rail.querySelectorAll<HTMLElement>(".al-strip__item"));
-    const movers = items.map((li) => li.querySelector<HTMLElement>(".al-strip__move")!);
-    const clips = items.map((li) => li.querySelector<HTMLElement>(".al-strip__clip")!);
-
-    // blagi, uvek isti nagib svake slike (kao uspomene nasumice poređane na stolu)
-    const tilts = items.map((_, i) => ((i * 5 + 2) % 7 - 3) * 0.85);
+    const mq = window.matchMedia(FLY_QUERY);
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const cards = Array.from(cloud.querySelectorAll<HTMLElement>(".al-tunel__card"));
+    const vids = cards.map((c) => c.querySelector("video"));
+    vids.forEach((v) => v && (v.muted = true));
 
     let on = false;
-    let travel = 0;
-    let railLeft = 0;
-    let base: number[] = [];
-    let widths: number[] = [];
     let target = 0;
     let shown = 0;
+    // blago naginjanje celog oblaka za mišem
+    let aimX = 0;
+    let aimY = 0;
+    let tiltX = 0;
+    let tiltY = 0;
     let raf = 0;
     let last = 0;
     let lastWidth = 0;
+    let halfW = 0;
+    let halfH = 0;
 
     const measure = () => {
       lastWidth = window.innerWidth;
-      rail.style.transform = "";
-      railLeft = rail.getBoundingClientRect().left;
-      base = items.map((li) => li.offsetLeft);
-      widths = items.map((li) => li.offsetWidth);
-      travel = Math.max(0, rail.scrollWidth - window.innerWidth);
-      chain.style.height = `${Math.round(travel * CHAIN_PACE + window.innerHeight)}px`;
+      halfW = window.innerWidth / 2;
+      halfH = window.innerHeight / 2;
+      tunnel.style.height = `${Math.round(TRAVEL * PACE + window.innerHeight)}px`;
     };
 
     const progress = () => {
-      const r = chain.getBoundingClientRect();
+      const r = tunnel.getBoundingClientRect();
       return clamp01(-r.top / Math.max(1, r.height - window.innerHeight));
     };
 
     const paint = (p: number) => {
-      const vw = window.innerWidth;
-      const amp = window.innerHeight * CHAIN_WAVE;
-      const x = -p * travel;
-      rail.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
-      items.forEach((_, i) => {
-        const cx = railLeft + base[i] + x + widths[i] / 2;
-        // slike daleko van ekrana se ne crtaju — ništa se ne vidi, a štedi se posao
-        if (Math.abs(cx - vw / 2) > vw / 2 + widths[i] + 40) return;
-        // 0 na sredini (malo levo od centra), 1 na ivicama ekrana
-        const d = Math.abs(cx - vw * 0.45) / (vw * 0.55);
-        const inset = 30 * smoothstep(0.3, 1, d);
-        // koliko je slika blizu sredine: tamo se ispravi, dobije boju i traku
-        const f = 1 - smoothstep(0.05, 0.85, d);
-        const rot = tilts[i] * (1 - 0.8 * f);
-        // talas: visina zavisi od mesta na ekranu, pa se menja dok slika putuje
-        const y = amp * Math.sin((cx / vw) * Math.PI * 1.7 + i * 1.25);
-        movers[i].style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
-        movers[i].style.setProperty("--f", f.toFixed(3));
-        clips[i].style.clipPath = `inset(${inset.toFixed(2)}% -1px)`;
+      const cam = p * TRAVEL;
+      // na uskom ekranu slike idu šire od sredine, da ne prekriju naslov
+      const spreadX = halfW * (halfW < 520 ? 1.05 : 0.92);
+      // uspravan ekran (telefon): više prostora gore i dole nego sa strane
+      const spreadY = halfH * (halfH > halfW * 1.3 ? 1.02 : 0.86);
+
+      cards.forEach((card, i) => {
+        const z = cam - START - i * GAP;
+        const video = vids[i];
+        if (z < -FAR || z > NEAR) {
+          if (card.dataset.out === undefined) {
+            card.dataset.out = "";
+            card.style.opacity = "0";
+            video?.pause();
+          }
+          return;
+        }
+        delete card.dataset.out;
+        const s = SPOTS[i];
+        // pojavljuje se iz daljine, nestaje kad proleti pored gledaoca
+        const a = smoothstep(-FAR, -FAR + 900, z) * (1 - smoothstep(NEAR - 460, NEAR, z));
+        card.style.opacity = a.toFixed(3);
+        card.style.transform = `translate3d(${(s.x * spreadX).toFixed(1)}px, ${(s.y * spreadY).toFixed(1)}px, ${z.toFixed(1)}px) rotate(${s.tilt}deg)`;
+        const near = z > -1100;
+        if (near !== (card.dataset.near !== undefined)) {
+          if (near) card.dataset.near = "";
+          else delete card.dataset.near;
+        }
+        if (video) {
+          if (z > -1400 && a > 0.2) {
+            if (video.paused) video.play().catch(() => {});
+          } else if (!video.paused) video.pause();
+        }
       });
+
+      // naslov se malo povuče kad let krene, ali ostaje čitljiv
+      center.style.opacity = (1 - 0.35 * smoothstep(0.02, 0.18, p)).toFixed(3);
+      cloud.style.transform = `rotateX(${tiltY.toFixed(2)}deg) rotateY(${tiltX.toFixed(2)}deg)`;
     };
 
-    // glatko praćenje skrola (kao „smooth scroll” na savor.it), petlja se odmara
+    // glatko praćenje skrola i miša; petlja se odmara kad sve stigne
     const tick = (now: number) => {
       const dt = Math.min(100, now - (last || now));
       last = now;
-      shown += (target - shown) * (1 - Math.pow(1 - 0.12, dt / 16.667));
-      const settled = Math.abs(target - shown) < 0.0004;
-      if (settled) shown = target;
+      const k = 1 - Math.pow(1 - 0.12, dt / 16.667);
+      shown += (target - shown) * k;
+      tiltX += (aimX - tiltX) * k * 0.6;
+      tiltY += (aimY - tiltY) * k * 0.6;
+      const settled =
+        Math.abs(target - shown) < 0.00005 &&
+        Math.abs(aimX - tiltX) < 0.01 &&
+        Math.abs(aimY - tiltY) < 0.01;
+      if (settled) {
+        shown = target;
+        tiltX = aimX;
+        tiltY = aimY;
+      }
       paint(shown);
       if (settled) {
         raf = 0;
@@ -231,61 +214,87 @@ export function AlumniMemories() {
         raf = requestAnimationFrame(tick);
       }
     };
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
     const onScroll = () => {
       target = progress();
-      if (!raf) raf = requestAnimationFrame(tick);
+      wake();
     };
     const onResize = () => {
       // na telefonu traka adrese menja samo visinu dok se skroluje: tada se
-      // ne meri ponovo (visina sekcije bi skočila), samo se iscrta
+      // visina sekcije ne meri ponovo, da ne skoči
       if (window.innerWidth !== lastWidth) measure();
+      else {
+        halfH = window.innerHeight / 2;
+      }
       target = shown = progress();
+      paint(shown);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!fine.matches) return;
+      aimX = ((e.clientX - halfW) / halfW) * 3;
+      aimY = -((e.clientY - halfH) / halfH) * 2.2;
+      wake();
+    };
+
+    focusJumpRef.current = (i: number) => {
+      if (!on) return;
+      // kartica staje malo ispred ravni ekrana, krupna i cela vidljiva
+      const p = clamp01((START + i * GAP - 120) / TRAVEL);
+      const top = tunnel.getBoundingClientRect().top + window.scrollY;
+      const span = tunnel.offsetHeight - window.innerHeight;
+      window.scrollTo({ top: top + p * span, behavior: "instant" });
+      target = shown = p;
       paint(shown);
     };
 
     const enable = () => {
       if (on) return;
       on = true;
-      chain.dataset.chain = "on";
+      tunnel.dataset.mode = "fly";
       measure();
       target = shown = progress();
       paint(shown);
       window.addEventListener("scroll", onScroll, { passive: true });
       window.addEventListener("resize", onResize);
+      window.addEventListener("pointermove", onPointer, { passive: true });
     };
     const disable = () => {
       if (!on) return;
       on = false;
-      delete chain.dataset.chain;
-      chain.style.height = "";
-      rail.style.transform = "";
-      movers.forEach((m) => {
-        m.style.transform = "";
-        m.style.removeProperty("--f");
+      tunnel.dataset.mode = "static";
+      tunnel.style.height = "";
+      cloud.style.transform = "";
+      center.style.opacity = "";
+      cards.forEach((c) => {
+        c.style.transform = "";
+        c.style.opacity = "";
+        delete c.dataset.near;
+        delete c.dataset.out;
       });
-      clips.forEach((c) => (c.style.clipPath = ""));
+      vids.forEach((v) => v?.pause());
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointer);
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
     };
     const apply = () => (mq.matches ? enable() : disable());
     mq.addEventListener("change", apply);
     apply();
-    // fontovi i slike mogu malo da pomere širine posle prvog crtanja
-    const settle = window.setTimeout(() => on && onResize(), 600);
 
     return () => {
-      window.clearTimeout(settle);
       mq.removeEventListener("change", apply);
       disable();
+      focusJumpRef.current = () => {};
     };
   }, []);
 
   /* ---------- uvećan prikaz ---------- */
   const close = useCallback(() => {
     setOpen(null);
-    openerRef.current?.focus();
+    openerRef.current?.focus({ preventScroll: true });
     openerRef.current = null;
   }, []);
 
@@ -346,44 +355,56 @@ export function AlumniMemories() {
   const current = open === null ? null : MEMORIES[open];
 
   return (
-    <section className="al-memories" aria-labelledby="uspomene-naslov">
-      <div className="al-memories__intro">
-        <h2 id="uspomene-naslov" className="al-memories__title">
-          Trenuci koji ostaju
-        </h2>
-        <p className="al-memories__lead">
-          <AlumniBrand>
-            Projekti, putovanja, timovi i prijateljstva koja su obeležila godine
-            provedene u SEFA-i.
-          </AlumniBrand>
-        </p>
-      </div>
+    <section className="al-memories al-memories--tunel" aria-labelledby="uspomene-naslov">
+      <div ref={tunnelRef} className="al-tunel" data-mode="fly">
+        <div className="al-tunel__stage">
+          <div ref={centerRef} className="al-tunel__center">
+            <h2 id="uspomene-naslov" className="al-memories__title">
+              Trenuci koji ostaju
+            </h2>
+            <p className="al-memories__lead">
+              <AlumniBrand>
+                Projekti, putovanja, timovi i prijateljstva koja su obeležila
+                godine provedene u SEFA-i.
+              </AlumniBrand>
+            </p>
+            <p className="al-tunel__count" aria-hidden="true">
+              <span>{photos} fotografija</span>
+              {videos > 0 && <span>{videos} snimaka</span>}
+            </p>
+            <p className="al-tunel__hint" aria-hidden="true">
+              Skroluj i uđi među uspomene
+            </p>
+          </div>
 
-      <div ref={chainRef} className="al-chain">
-      <div className="al-chain__sticky">
-      <ul ref={railRef} className="al-strip" tabIndex={0} aria-label="Traka fotografija">
-        {MEMORIES.map((memory, i) => (
-          <li key={`${memory.title}-${i}`} className="al-strip__item" data-shape={memory.shape}>
-            <div className="al-strip__move">
-            <div className="al-strip__clip">
-            <button
-              type="button"
-              className="al-strip__shot"
-              onClick={(e) => {
-                if (draggedRef.current) return;
-                openerRef.current = e.currentTarget;
-                setOpen(i);
-              }}
-              aria-label={`${memory.video ? "Pusti" : "Uvećaj"}: ${memory.alt}`}
-            >
-              <StripMedia memory={memory} />
-            </button>
-            </div>
-            </div>
-          </li>
-        ))}
-      </ul>
-      </div>
+          {/* prostor sa perspektivom je svoj sloj, da naslov uvek ostane iznad */}
+          <div className="al-tunel__space">
+          <ul ref={cloudRef} className="al-tunel__cloud" aria-label="Fotografije i snimci">
+            {MEMORIES.map((memory, i) => (
+              <li
+                key={`${memory.title}-${i}`}
+                className="al-tunel__card"
+                data-shape={memory.shape}
+              >
+                <button
+                  type="button"
+                  className="al-tunel__shot"
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible")) focusJumpRef.current(i);
+                  }}
+                  onClick={(e) => {
+                    openerRef.current = e.currentTarget;
+                    setOpen(i);
+                  }}
+                  aria-label={`${memory.video ? "Pusti" : "Uvećaj"}: ${memory.alt}`}
+                >
+                  <CardMedia memory={memory} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          </div>
+        </div>
       </div>
 
       {current && (

@@ -3372,6 +3372,244 @@
   color: #2c7a66;
 }
 
+/* ---------- let kroz oblak fotografija (components/alumni-memories.tsx) ----------
+   Osnovni stilovi su obična mreža (uz „smanjeno kretanje” i bez JavaScripta);
+   data-mode="fly" lepi scenu za ekran i slike stavlja u 3D prostor, a JS svakoj
+   postavlja položaj, dubinu i providnost. Prethodna galerija („lanac”) je u
+   components/alumni-memories-lanac.tsx i koristi stilove al-strip/al-chain. */
+
+.al-memories--tunel {
+  padding-bottom: clamp(3rem, 7vw, 5rem);
+}
+
+.al-tunel__center {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--al-max);
+  padding-inline: var(--al-pad);
+}
+.al-tunel__count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  margin-top: 1.4rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.al-tunel__hint {
+  display: none;
+}
+
+.al-tunel__cloud {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+  margin: clamp(2.25rem, 5vw, 3.25rem) auto 0;
+  padding: 0 var(--al-pad);
+  max-width: calc(var(--al-max) + 8rem);
+}
+.al-tunel__card[data-shape="pejzaz"] {
+  width: clamp(13rem, 30vw, 20rem);
+}
+.al-tunel__card[data-shape="siroki"] {
+  width: clamp(15rem, 36vw, 24rem);
+}
+.al-tunel__card[data-shape="portret"] {
+  width: clamp(8.5rem, 19vw, 13rem);
+}
+.al-tunel__card[data-shape="kvadrat"] {
+  width: clamp(10rem, 23vw, 15rem);
+}
+.al-tunel__card[data-shape="visoki"] {
+  width: clamp(7.5rem, 16vw, 11rem);
+}
+
+.al-tunel__shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 18px 40px -18px rgb(0 0 0 / 0.7);
+}
+.al-tunel__card[data-shape="pejzaz"] .al-tunel__shot {
+  aspect-ratio: 3 / 2;
+}
+.al-tunel__card[data-shape="siroki"] .al-tunel__shot {
+  aspect-ratio: 16 / 9;
+}
+.al-tunel__card[data-shape="portret"] .al-tunel__shot {
+  aspect-ratio: 3 / 4;
+}
+.al-tunel__card[data-shape="kvadrat"] .al-tunel__shot {
+  aspect-ratio: 1 / 1;
+}
+.al-tunel__card[data-shape="visoki"] .al-tunel__shot {
+  aspect-ratio: 9 / 16;
+}
+.al-tunel__shot .al-frame {
+  border: 0;
+  background: #0f1715;
+}
+.al-tunel__shot :is(img, video) {
+  transition:
+    filter 0.7s ease,
+    scale 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.al-tunel__shot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+/* mint okvir kad se pređe mišem */
+.al-tunel__shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 0%, transparent);
+  transition: box-shadow 0.35s ease;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .al-tunel__shot:hover::after {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--primary) 80%, transparent);
+  }
+  .al-tunel__shot:hover :is(img, video) {
+    scale: 1.05;
+  }
+}
+
+@media (scripting: enabled) {
+  .al-tunel[data-mode="fly"] {
+    position: relative;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+    /* mrak oko ivica, da slike izranjaju iz dubine */
+    background: radial-gradient(
+      ellipse 75% 70% at 50% 50%,
+      transparent 40%,
+      rgb(4 10 9 / 0.55) 100%
+    );
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__center {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    max-width: none;
+    text-align: center;
+    pointer-events: none;
+    text-shadow: 0 2px 24px rgb(4 10 9 / 0.9);
+  }
+  .al-tunel[data-mode="fly"] .al-memories__title {
+    font-size: clamp(2.2rem, 6vw, 4.5rem);
+  }
+  .al-tunel[data-mode="fly"] .al-memories__lead {
+    max-width: 30rem;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__count {
+    justify-content: center;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__hint {
+    display: block;
+    position: absolute;
+    bottom: clamp(1.25rem, 5vh, 2.5rem);
+    left: 0;
+    right: 0;
+    font-family: var(--font-mono), monospace;
+    font-size: 0.66rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .al-tunel[data-mode="fly"] .al-tunel__space {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    perspective: 1000px;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__cloud {
+    position: absolute;
+    inset: 0;
+    display: block;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    transform-style: preserve-3d;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    opacity: 0;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-out] {
+    visibility: hidden;
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card:not([data-near]) .al-tunel__shot {
+    pointer-events: none;
+  }
+  /* daleko: sivo i prigušeno; blizu: prava boja */
+  .al-tunel[data-mode="fly"] .al-tunel__card:not([data-near]) :is(img, video) {
+    filter: grayscale(1) brightness(0.7);
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="pejzaz"] {
+    width: min(17vw, 19rem, 30svh);
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="siroki"] {
+    width: min(20vw, 22rem, 34svh);
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="portret"] {
+    width: min(11vw, 12rem, 21svh);
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="kvadrat"] {
+    width: min(13vw, 14rem, 24svh);
+  }
+  .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="visoki"] {
+    width: min(9vw, 10rem, 16svh);
+  }
+  @media (max-width: 767.98px) {
+    .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="pejzaz"] {
+      width: 40vw;
+    }
+    .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="siroki"] {
+      width: 46vw;
+    }
+    .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="portret"] {
+      width: 28vw;
+    }
+    .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="kvadrat"] {
+      width: 32vw;
+    }
+    .al-tunel[data-mode="fly"] .al-tunel__card[data-shape="visoki"] {
+      width: 24vw;
+    }
+  }
+}
+
 /* ---------- uvećan prikaz ---------- */
 
 .al-lightbox {
