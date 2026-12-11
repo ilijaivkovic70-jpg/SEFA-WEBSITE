@@ -33,6 +33,7 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
     let lastWidth = 0;
     let frame = 0;
     let lastQ = -1;
+    let lastActive = false;
 
     const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
     const ease = (t: number) => t * t * (3 - 2 * t);
@@ -86,6 +87,14 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
       frame = 0;
       // q: 0 kad sekcija tima stigne do vrha ekrana, 1 ekran skrola kasnije
       const q = clamp01(-team.getBoundingClientRect().top / vh);
+      // dok kupola prelazi preko kolaža, animacije ispod isečka miruju:
+      // svaki njihov frejm bi iznova iscrtao ceo isečeni sloj
+      const active = q > 0 && q < 1;
+      if (active !== lastActive) {
+        lastActive = active;
+        wrap.toggleAttribute("data-dome-active", active);
+        team.toggleAttribute("data-dome-active", active);
+      }
       // prag štedi skupo iscrtavanje, ali krajnja stanja (0 i 1) se uvek
       // primenjuju, inače sporo skrolovanje ostavi luk „zaglavljen” na ekranu
       if (q === lastQ) return;
@@ -122,6 +131,9 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
       on = false;
       delete wrap.dataset.dome;
       delete team.dataset.dome;
+      wrap.removeAttribute("data-dome-active");
+      team.removeAttribute("data-dome-active");
+      lastActive = false;
       wrap.style.clipPath = "";
       for (const edge of edges) edge.setAttribute("d", "");
       window.removeEventListener("scroll", request);

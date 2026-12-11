@@ -413,6 +413,11 @@
   top: 0;
   height: var(--dome-vh, 100svh);
 }
+/* tokom prelaza (JS postavlja data-dome-active) pozadinske animacije miruju */
+.living-bg-wrap[data-dome-active] .living-bg__blob,
+#team-hero-section[data-dome-active] .team-collage__img {
+  animation-play-state: paused;
+}
 .dome-edge {
   display: none;
 }
