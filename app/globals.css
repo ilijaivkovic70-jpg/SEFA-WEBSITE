@@ -432,9 +432,16 @@
 }
 .dome-edge path {
   fill: none;
-  stroke: color-mix(in srgb, var(--primary) 70%, transparent);
-  stroke-width: 3px;
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 55%, transparent));
+  /* bez filter: drop-shadow() — `d` se upisuje na svaki skrol frejm, a
+     drop-shadow bi se tad iznova računao (skup blur) svaki put; providan
+     širi sloj ispod oštre linije daje sličan utisak sjaja bez te cene. */
+  stroke: color-mix(in srgb, var(--primary) 45%, transparent);
+  stroke-width: 9px;
+  paint-order: stroke;
+}
+.dome-edge path + path {
+  stroke: color-mix(in srgb, var(--primary) 85%, transparent);
+  stroke-width: 2.5px;
 }
 .living-bg-wrap[data-dome="on"] {
   z-index: 2;

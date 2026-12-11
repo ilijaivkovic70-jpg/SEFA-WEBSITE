@@ -25,7 +25,9 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
     if (!wrap || !team) return;
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const edge = ref.current?.nextElementSibling?.querySelector("path") ?? null;
+    const edges = Array.from(
+      ref.current?.nextElementSibling?.querySelectorAll("path") ?? []
+    ) as SVGPathElement[];
     let on = false;
     let vh = 0;
     let lastWidth = 0;
@@ -84,11 +86,14 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
       frame = 0;
       // q: 0 kad sekcija tima stigne do vrha ekrana, 1 ekran skrola kasnije
       const q = clamp01(-team.getBoundingClientRect().top / vh);
-      if (Math.abs(q - lastQ) < 0.0008) return;
+      // veći prag = ređe (skuplje) iscrtavanje clip-path/SVG linije; na oko
+      // 1px pomeraja ne menja izgled, samo rasterećuje skrol
+      if (Math.abs(q - lastQ) < 0.0025) return;
       lastQ = q;
       wrap.style.clipPath = q >= 1 ? "none" : shape(q);
       // tanka svetla ivica duž luka, da se oblik vidi i na tamnom kolažu
-      edge?.setAttribute("d", q >= 1 || q <= 0 ? "" : edgeD);
+      const d = q >= 1 || q <= 0 ? "" : edgeD;
+      for (const edge of edges) edge.setAttribute("d", d);
     };
     const request = () => {
       if (!frame) frame = requestAnimationFrame(paint);
@@ -117,7 +122,7 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
       delete wrap.dataset.dome;
       delete team.dataset.dome;
       wrap.style.clipPath = "";
-      edge?.setAttribute("d", "");
+      for (const edge of edges) edge.setAttribute("d", "");
       window.removeEventListener("scroll", request);
       window.removeEventListener("resize", onResize);
       if (frame) cancelAnimationFrame(frame);
@@ -137,6 +142,7 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
     <>
       <span ref={ref} hidden />
       <svg className="dome-edge" aria-hidden="true">
+        <path d="" />
         <path d="" />
       </svg>
     </>
