@@ -20,6 +20,14 @@ import { usePathname } from "next/navigation";
  * traka prati skrol 1:1, bez kašnjenja, pa ne zavisi od
  * `prefers-reduced-motion` (nije animacija koja sama kreće, samo
  * direktan odgovor na skrol).
+ *
+ * Visina dokumenta (`scrollHeight`) se NE čita na skrolu: to čitanje
+ * primorava pretraživač da odmah preračuna raspored cele stranice
+ * (forced reflow), i to baš u trenutku kad drugi efekti (Lenis,
+ * sekcije sa sticky kadrom) pišu svoje stilove za isti frejm — rezultat
+ * je trzav skrol kroz ceo sajt. Visina se meri samo na resize i kad se
+ * sadržaj stranice promeni (ResizeObserver na <body>), a sam skrol
+ * frejm samo čita `scrollY` (jeftino) i upisuje `width`.
  */
 export function ScrollProgress() {
   const barRef = useRef<HTMLDivElement>(null);
@@ -30,10 +38,14 @@ export function ScrollProgress() {
     if (!bar) return;
 
     let frame = 0;
+    let max = 0;
+
+    const measure = () => {
+      max = document.documentElement.scrollHeight - window.innerHeight;
+    };
 
     const paint = () => {
       frame = 0;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
       const p = max <= 0 ? 0 : Math.min(1, Math.max(0, window.scrollY / max));
       bar.style.width = `${p * 100}%`;
     };
@@ -42,12 +54,21 @@ export function ScrollProgress() {
       if (!frame) frame = requestAnimationFrame(paint);
     };
 
+    const remeasure = () => {
+      measure();
+      request();
+    };
+
+    measure();
     paint();
     window.addEventListener("scroll", request, { passive: true });
-    window.addEventListener("resize", request);
+    window.addEventListener("resize", remeasure);
+    const observer = new ResizeObserver(remeasure);
+    observer.observe(document.body);
     return () => {
       window.removeEventListener("scroll", request);
-      window.removeEventListener("resize", request);
+      window.removeEventListener("resize", remeasure);
+      observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };
   }, [pathname]);
