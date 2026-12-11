@@ -86,9 +86,10 @@ export function DomeReveal({ targetId = "team-hero-section" }: { targetId?: stri
       frame = 0;
       // q: 0 kad sekcija tima stigne do vrha ekrana, 1 ekran skrola kasnije
       const q = clamp01(-team.getBoundingClientRect().top / vh);
-      // veći prag = ređe (skuplje) iscrtavanje clip-path/SVG linije; na oko
-      // 1px pomeraja ne menja izgled, samo rasterećuje skrol
-      if (Math.abs(q - lastQ) < 0.0025) return;
+      // prag štedi skupo iscrtavanje, ali krajnja stanja (0 i 1) se uvek
+      // primenjuju, inače sporo skrolovanje ostavi luk „zaglavljen” na ekranu
+      if (q === lastQ) return;
+      if (q > 0 && q < 1 && Math.abs(q - lastQ) < 0.0025) return;
       lastQ = q;
       wrap.style.clipPath = q >= 1 ? "none" : shape(q);
       // tanka svetla ivica duž luka, da se oblik vidi i na tamnom kolažu
